@@ -26,6 +26,10 @@ void uruchom_proces(const char* sciezka, const char* argument)
 
 int main()
 {
+    int N = 3;//max liczba petentow w budynku
+    int sem_id = utworz_semafory();
+    ustaw_semafor(sem_id, SEM_BUDYNEK, N);
+
     unlink("raport.txt");
 
     loguj("DYREKTOR", "Otwieram urzad");
@@ -45,7 +49,7 @@ int main()
         ile_procesow++;
     }
 
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 10; i++)
     {
         uruchom_proces("./petent", NULL);
         ile_procesow++;
@@ -60,5 +64,6 @@ int main()
     }
 
     loguj("DYREKTOR", "Zamykam urzad");
+    usun_semafory(sem_id);
     return 0;
 }
