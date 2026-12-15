@@ -8,15 +8,17 @@
 #include <cerrno>
 #include <sys/ipc.h>
 #include <sys/sem.h>
+#include <sys/shm.h>
 
-static int sem_id = -1;
+
+#pragma region semafory
 
 key_t klucz_semaforow()
 {
     key_t klucz = ftok(".", 'A');
     if (klucz == -1)
     {
-        blad("ftok");
+        blad("ftok semafory");
     }
     return klucz;
 }
@@ -88,6 +90,69 @@ void usun_semafory(int sem_id)
         blad("semctl IPC_RMID");
     }
 }
+
+#pragma endregion
+
+#pragma region pamiec dzielona
+
+key_t klucz_pamieci()
+{
+    key_t klucz = ftok(".", 'B');
+    if (klucz == -1)
+    {
+        blad("ftok pamiec");
+    }
+    return klucz;
+}
+
+
+int utworz_pamiec()
+{
+    int shm_id = shmget(klucz_pamieci(), sizeof(StanUrzedu), 0600 | IPC_CREAT);
+    if (shm_id == -1)
+    {
+        blad("shmget utworz");
+    }
+    return shm_id;
+}
+
+int pobierz_pamiec()
+{
+    int shm_id = shmget(klucz_pamieci(), sizeof(StanUrzedu), 0600);
+    if (shm_id == -1)
+    {
+        blad("shmget pobierz");
+    }
+    return shm_id;
+}
+
+StanUrzedu* dolacz_pamiec(int shm_id)
+{
+    void* adres = shmat(shm_id, NULL, 0);
+    if (adres == (void*)(-1))
+    {
+        blad("shmat");
+    }
+    return static_cast<StanUrzedu*>(adres);
+}
+
+void odlacz_pamiec(StanUrzedu* stan)
+{
+    if (shmdt(stan) == -1)
+    {
+        blad("shmdt");
+    }
+}
+
+void usun_pamiec(int shm_id)
+{
+    if (shmctl(shm_id, IPC_RMID, NULL) == -1)
+    {
+        blad("shmctl IPC_RMID");
+    }
+}
+
+#pragma endregion
 
 void blad(const char* nazwa)
 {

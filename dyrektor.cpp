@@ -2,6 +2,39 @@
 
 #include <unistd.h>
 #include <sys/wait.h>
+#include <cerrno>
+#include <csignal>
+#include <cstdlib>
+#include <cstring>
+
+int sem_id = -1;
+int shm_id = -1;
+StanUrzedu* stan = NULL;
+
+void posprzataj()
+{
+    if (stan != NULL)
+    {
+        odlacz_pamiec(stan);
+        stan = NULL;
+    }
+    if (shm_id != -1)
+    {
+        usun_pamiec(shm_id);
+        shm_id = -1;
+    }
+    if (sem_id != -1)
+    {
+        usun_semafory(sem_id);
+        sem_id = -1;
+    }
+}
+
+void obsluga_sygnalu(int sig)
+{
+    posprzataj();
+    exit(0);
+}
 
 void uruchom_proces(const char* sciezka, const char* argument)
 {
@@ -24,13 +57,49 @@ void uruchom_proces(const char* sciezka, const char* argument)
     }
 }
 
+void inicjalizacja(int pojemnosc_budynku)
+{
+    //semafory
+    sem_id = utworz_semafory();
+    ustaw_semafor(sem_id, SEM_BUDYNEK, pojemnosc_budynku);
+    ustaw_semafor(sem_id, SEM_SHM, 1);
+
+    //pamiec dzielona
+    shm_id = utworz_pamiec();
+    stan = dolacz_pamiec(shm_id);
+
+    memset(stan, 0, sizeof(StanUrzedu));
+    stan->pojemnosc_budynku = pojemnosc_budynku;
+    stan->ilosc_wolnych_biletow[KAT_M] = 3 * 5;
+    stan->ilosc_wolnych_biletow[KAT_N] = 5;
+    stan->ilosc_wolnych_biletow[KAT_L] = 5;
+    stan->ilosc_wolnych_biletow[KAT_O] = 5;
+    stan->ilosc_wolnych_biletow[KAT_TCR] = 5;
+    stan->liczba_czekajacych_na_bilet = 0;
+    stan->liczba_aktywnych_biletomatow = 1;
+    stan->urzad_otwarty = true;
+    stan->ewakuacja = false;
+
+    //sygnaly
+    if (signal(SIGINT, obsluga_sygnalu) == SIG_ERR)
+    {
+        blad("signal SIGINT");
+    }
+    if (signal(SIGTERM, obsluga_sygnalu) == SIG_ERR)
+    {
+        blad("signal SIGTERM");
+    }
+
+    if (unlink("raport.txt") == -1 && errno != ENOENT)
+    {
+        blad("unlink raport.txt");
+    }
+}
+
 int main()
 {
-    int N = 3;//max liczba petentow w budynku
-    int sem_id = utworz_semafory();
-    ustaw_semafor(sem_id, SEM_BUDYNEK, N);
-
-    unlink("raport.txt");
+    int pojemnosc_budynku = 3;
+    inicjalizacja(pojemnosc_budynku);
 
     loguj("DYREKTOR", "Otwieram urzad");
 
@@ -57,13 +126,16 @@ int main()
 
     for (int i = 0; i < ile_procesow; i++)
     {
-        if (wait(NULL) == -1)
+        while (wait(NULL) == -1)//powrot do wait w razie sygnalu
         {
-            blad("wait");
+            if(errno != EINTR)
+            {
+                blad("wait");
+            }
         }
     }
 
     loguj("DYREKTOR", "Zamykam urzad");
-    usun_semafory(sem_id);
+    posprzataj();
     return 0;
 }
