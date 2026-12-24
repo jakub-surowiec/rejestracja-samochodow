@@ -9,7 +9,7 @@
 #include <sys/ipc.h>
 #include <sys/sem.h>
 #include <sys/shm.h>
-
+#include <sys/msg.h>
 
 #pragma region semafory
 
@@ -154,6 +154,48 @@ void usun_pamiec(int shm_id)
 
 #pragma endregion
 
+#pragma region kolejki komunikatow
+
+key_t klucz_kolejki()
+{
+    key_t klucz = ftok(".", 'C');
+    if (klucz == -1)
+    {
+        blad("ftok kolejka");
+    }
+    return klucz;
+}
+
+int utworz_kolejke()
+{
+    int msg_id = msgget(klucz_kolejki(), 0600 | IPC_CREAT);
+    if (msg_id == -1)
+    {
+        blad("msgget utworz");
+    }
+    return msg_id;
+}
+
+int pobierz_kolejke()
+{
+    int msg_id = msgget(klucz_kolejki(), 0600);
+    if (msg_id == -1)
+    {
+        blad("msgget pobierz");
+    }
+    return msg_id;
+}
+
+void usun_kolejke(int msg_id)
+{
+    if (msgctl(msg_id, IPC_RMID, NULL) == -1)
+    {
+        blad("msgctl IPC_RMID");
+    }
+}
+
+#pragma endregion
+
 void blad(const char* nazwa)
 {
     perror(nazwa);
@@ -183,5 +225,18 @@ void loguj(std::string rola, std::string wiadomosc)
     if (close(plik) == -1)
     {
         blad("close raport.txt");
+    }
+}
+
+const char* nazwa_kategorii(Kategoria kat)
+{
+    switch (kat)
+    {
+        case KAT_M:   return "M";
+        case KAT_N:   return "N";
+        case KAT_L:   return "L";
+        case KAT_O:   return "O";
+        case KAT_TCR: return "TCR";
+        default:      return "?";
     }
 }

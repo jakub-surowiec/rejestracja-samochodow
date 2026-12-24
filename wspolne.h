@@ -31,6 +31,16 @@ struct StanUrzedu
     bool ewakuacja;
 };
 
+struct KomunikatBilet
+{
+    long mtype;//adresat
+    int pid;//pid petenta
+    Kategoria kategoria;
+    bool wydano_bilet;//decyzja biletomatu
+};
+
+const char* nazwa_kategorii(Kategoria kat);
+
 //logging
 void blad(const char* nazwa);
 void loguj(std::string rola, std::string wiadomosc);
@@ -49,3 +59,8 @@ int pobierz_pamiec();
 StanUrzedu* dolacz_pamiec(int shm_id);
 void odlacz_pamiec(StanUrzedu* stan);
 void usun_pamiec(int shm_id);
+
+//kolejki
+int utworz_kolejke();
+int pobierz_kolejke();
+void usun_kolejke(int msg_id);

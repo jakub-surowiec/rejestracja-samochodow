@@ -9,6 +9,7 @@
 
 int sem_id = -1;
 int shm_id = -1;
+int msg_id = -1;
 StanUrzedu* stan = NULL;
 
 void posprzataj()
@@ -28,6 +29,11 @@ void posprzataj()
         usun_semafory(sem_id);
         sem_id = -1;
     }
+    if (msg_id != -1)
+    {
+        usun_kolejke(msg_id);
+        msg_id = -1;
+    }
 }
 
 void obsluga_sygnalu(int sig)
@@ -36,9 +42,10 @@ void obsluga_sygnalu(int sig)
     exit(0);
 }
 
-void uruchom_proces(const char* sciezka, const char* argument)
+pid_t uruchom_proces(const char* sciezka, const char* argument)
 {
-    switch (fork())
+    pid_t pid = fork();
+    switch (pid)
     {
         case -1:
             blad("fork");
@@ -53,8 +60,9 @@ void uruchom_proces(const char* sciezka, const char* argument)
             }
             blad("execl");
         default:
-            break;
+            return pid;
     }
+    return -1;
 }
 
 void inicjalizacja(int pojemnosc_budynku)
@@ -80,6 +88,9 @@ void inicjalizacja(int pojemnosc_budynku)
     stan->urzad_otwarty = true;
     stan->ewakuacja = false;
 
+    //kolejki
+    msg_id = utworz_kolejke();
+
     //sygnaly
     if (signal(SIGINT, obsluga_sygnalu) == SIG_ERR)
     {
@@ -94,6 +105,7 @@ void inicjalizacja(int pojemnosc_budynku)
     {
         blad("unlink raport.txt");
     }
+    
 }
 
 int main()
@@ -105,8 +117,8 @@ int main()
 
     int ile_procesow = 0;
 
-    uruchom_proces("./biletomat", NULL);
-    ile_procesow++;
+    pid_t pid_biletomat = uruchom_proces("./biletomat", NULL);
+    //ile_procesow++;
 
     uruchom_proces("./kasa", NULL);
     ile_procesow++;
@@ -132,6 +144,19 @@ int main()
             {
                 blad("wait");
             }
+        }
+    }
+
+    if (kill(pid_biletomat, SIGTERM) == -1 && errno != ESRCH)
+    {
+        blad("kill biletomat");
+    }
+
+    while (wait(NULL) == -1)
+    {
+        if (errno != EINTR)
+        {
+            blad("wait biletomat");
         }
     }
 
