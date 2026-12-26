@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <sys/types.h>
 
 //enumy
 enum Semafor
@@ -64,3 +65,8 @@ void usun_pamiec(int shm_id);
 int utworz_kolejke();
 int pobierz_kolejke();
 void usun_kolejke(int msg_id);
+
+//procesy
+pid_t uruchom_proces(const char* sciezka, const char* argument);
+void czekaj_na_proces(pid_t pid);
+void zamknij_proces(pid_t pid);

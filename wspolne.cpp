@@ -10,6 +10,58 @@
 #include <sys/sem.h>
 #include <sys/shm.h>
 #include <sys/msg.h>
+#include <sys/wait.h>
+#include <csignal>
+
+
+const char* nazwa_kategorii(Kategoria kat)
+{
+    switch (kat)
+    {
+        case KAT_M:   return "M";
+        case KAT_N:   return "N";
+        case KAT_L:   return "L";
+        case KAT_O:   return "O";
+        case KAT_TCR: return "TCR";
+        default:      return "?";
+    }
+}
+
+#pragma region logging
+
+void blad(const char* nazwa)
+{
+    perror(nazwa);
+    exit(1);
+}
+
+void loguj(std::string rola, std::string wiadomosc)
+{
+    std::string linia = "[" + rola + " PID=" + std::to_string(getpid()) + "] " + wiadomosc + "\n";
+
+    if (write(STDOUT_FILENO, linia.c_str(), linia.size()) == -1)//zapis na standardowe wyjscie
+    {
+        blad("write stdout");
+    }
+
+    int plik = open("raport.txt", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (plik == -1)
+    {
+        blad("open raport.txt");
+    }
+    
+    if (write(plik, linia.c_str(), linia.size()) == -1)
+    {
+        blad("write raport.txt");
+    }
+
+    if (close(plik) == -1)
+    {
+        blad("close raport.txt");
+    }
+}
+
+#pragma endregion
 
 #pragma region semafory
 
@@ -196,47 +248,49 @@ void usun_kolejke(int msg_id)
 
 #pragma endregion
 
-void blad(const char* nazwa)
+#pragma region procesy
+
+pid_t uruchom_proces(const char* sciezka, const char* argument)
 {
-    perror(nazwa);
-    exit(1);
+    pid_t pid = fork();
+    switch (pid)
+    {
+        case -1:
+            blad("fork");
+        case 0:
+            if (argument == NULL)
+            {
+                execl(sciezka, sciezka, NULL);
+            }
+            else
+            {
+                execl(sciezka, sciezka, argument, NULL);
+            }
+            blad("execl");
+        default:
+            return pid;
+    }
+    return -1;
 }
 
-void loguj(std::string rola, std::string wiadomosc)
+void czekaj_na_proces(pid_t pid)
 {
-    std::string linia = "[" + rola + " PID=" + std::to_string(getpid()) + "] " + wiadomosc + "\n";
-
-    if (write(STDOUT_FILENO, linia.c_str(), linia.size()) == -1)//zapis na standardowe wyjscie
+    while (waitpid(pid, NULL, 0) == -1)
     {
-        blad("write stdout");
-    }
-
-    int plik = open("raport.txt", O_WRONLY | O_CREAT | O_APPEND, 0600);
-    if (plik == -1)
-    {
-        blad("open raport.txt");
-    }
-    
-    if (write(plik, linia.c_str(), linia.size()) == -1)
-    {
-        blad("write raport.txt");
-    }
-
-    if (close(plik) == -1)
-    {
-        blad("close raport.txt");
+        if (errno != EINTR)
+        {
+            blad("waitpid");
+        }
     }
 }
 
-const char* nazwa_kategorii(Kategoria kat)
+void zamknij_proces(pid_t pid)
 {
-    switch (kat)
+    if (kill(pid, SIGTERM) == -1 && errno != ESRCH)
     {
-        case KAT_M:   return "M";
-        case KAT_N:   return "N";
-        case KAT_L:   return "L";
-        case KAT_O:   return "O";
-        case KAT_TCR: return "TCR";
-        default:      return "?";
+        blad("kill");
     }
+    czekaj_na_proces(pid);
 }
+
+#pragma endregion

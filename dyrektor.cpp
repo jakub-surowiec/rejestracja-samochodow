@@ -1,11 +1,11 @@
 #include "wspolne.h"
 
 #include <unistd.h>
-#include <sys/wait.h>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 int sem_id = -1;
 int shm_id = -1;
@@ -42,28 +42,6 @@ void obsluga_sygnalu(int sig)
     exit(0);
 }
 
-pid_t uruchom_proces(const char* sciezka, const char* argument)
-{
-    pid_t pid = fork();
-    switch (pid)
-    {
-        case -1:
-            blad("fork");
-        case 0:
-            if (argument == NULL)
-            {
-                execl(sciezka, sciezka, NULL);
-            }
-            else
-            {
-                execl(sciezka, sciezka, argument, NULL);
-            }
-            blad("execl");
-        default:
-            return pid;
-    }
-    return -1;
-}
 
 void inicjalizacja(int pojemnosc_budynku)
 {
@@ -115,49 +93,32 @@ int main()
 
     loguj("DYREKTOR", "Otwieram urzad");
 
-    int ile_procesow = 0;
+    std::vector<pid_t> pidy_biletomatow;
+    std::vector<pid_t> pidy_urzednikow;
 
-    pid_t pid_biletomat = uruchom_proces("./biletomat", NULL);
-    //ile_procesow++;
+    pidy_biletomatow.push_back(uruchom_proces("./biletomat", NULL));
 
-    uruchom_proces("./kasa", NULL);
-    ile_procesow++;
+    pid_t pid_kasy = uruchom_proces("./kasa", NULL);
 
     const char* stanowiska[7] = {"M1", "M2", "M3", "N", "L", "O", "TCR"};
     for (int i = 0; i < 7; i++)
     {
-        uruchom_proces("./urzednik", stanowiska[i]);
-        ile_procesow++;
+        pidy_urzednikow.push_back(uruchom_proces("./urzednik", stanowiska[i]));
     }
 
-    for (int i = 0; i < 10; i++)
+    pid_t pid_generator = uruchom_proces("./generator", NULL);
+
+    czekaj_na_proces(pid_generator);
+
+    czekaj_na_proces(pid_kasy);
+    for (pid_t pid : pidy_urzednikow)
     {
-        uruchom_proces("./petent", NULL);
-        ile_procesow++;
+        czekaj_na_proces(pid);
     }
 
-    for (int i = 0; i < ile_procesow; i++)
+    for (pid_t pid : pidy_biletomatow)
     {
-        while (wait(NULL) == -1)//powrot do wait w razie sygnalu
-        {
-            if(errno != EINTR)
-            {
-                blad("wait");
-            }
-        }
-    }
-
-    if (kill(pid_biletomat, SIGTERM) == -1 && errno != ESRCH)
-    {
-        blad("kill biletomat");
-    }
-
-    while (wait(NULL) == -1)
-    {
-        if (errno != EINTR)
-        {
-            blad("wait biletomat");
-        }
+        zamknij_proces(pid);
     }
 
     loguj("DYREKTOR", "Zamykam urzad");
