@@ -6,18 +6,19 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <string>
 
 int sem_id = -1;
 int shm_id = -1;
 int msg_id = -1;
-StanUrzedu* stan = NULL;
+DaneUrzedu* dane = NULL;
 
 void posprzataj()
 {
-    if (stan != NULL)
+    if (dane != NULL)
     {
-        odlacz_pamiec(stan);
-        stan = NULL;
+        odlacz_pamiec(dane);
+        dane = NULL;
     }
     if (shm_id != -1)
     {
@@ -50,21 +51,26 @@ void inicjalizacja(int pojemnosc_budynku)
     ustaw_semafor(sem_id, SEM_BUDYNEK, pojemnosc_budynku);
     ustaw_semafor(sem_id, SEM_SHM, 1);
 
+    ustaw_semafor(sem_id, SEM_BILETOMAT_2, 0);
+    ustaw_semafor(sem_id, SEM_BILETOMAT_3, 0);
+
+
     //pamiec dzielona
     shm_id = utworz_pamiec();
-    stan = dolacz_pamiec(shm_id);
+    dane = dolacz_pamiec(shm_id);
 
-    memset(stan, 0, sizeof(StanUrzedu));
-    stan->pojemnosc_budynku = pojemnosc_budynku;
-    stan->ilosc_wolnych_biletow[KAT_M] = 3 * 5;
-    stan->ilosc_wolnych_biletow[KAT_N] = 5;
-    stan->ilosc_wolnych_biletow[KAT_L] = 5;
-    stan->ilosc_wolnych_biletow[KAT_O] = 5;
-    stan->ilosc_wolnych_biletow[KAT_TCR] = 5;
-    stan->liczba_czekajacych_na_bilet = 0;
-    stan->liczba_aktywnych_biletomatow = 1;
-    stan->urzad_otwarty = true;
-    stan->ewakuacja = false;
+    memset(dane, 0, sizeof(DaneUrzedu));
+    dane->pojemnosc_budynku = pojemnosc_budynku;
+    dane->ilosc_wolnych_biletow[KAT_M] = 3 * 5;
+    dane->ilosc_wolnych_biletow[KAT_N] = 5;
+    dane->ilosc_wolnych_biletow[KAT_L] = 5;
+    dane->ilosc_wolnych_biletow[KAT_O] = 5;
+    dane->ilosc_wolnych_biletow[KAT_TCR] = 5;
+    dane->liczba_czekajacych_na_bilet = 0;
+    dane->liczba_aktywnych_biletomatow = 1;
+    //dane->urzad_otwarty = true;
+    //dane->ewakuacja = false;
+    dane->stan = STAN_OTWARTY;
 
     //kolejki
     msg_id = utworz_kolejke();
@@ -88,15 +94,18 @@ void inicjalizacja(int pojemnosc_budynku)
 
 int main()
 {
-    int pojemnosc_budynku = 3;
+    int pojemnosc_budynku = 9;
     inicjalizacja(pojemnosc_budynku);
 
     loguj("DYREKTOR", "Otwieram urzad");
 
     std::vector<pid_t> pidy_biletomatow;
     std::vector<pid_t> pidy_urzednikow;
-
-    pidy_biletomatow.push_back(uruchom_proces("./biletomat", NULL));
+    const char* biletomaty[3] = {"1","2","3"};
+    for(int i = 0; i < 3; i++)
+    {
+        pidy_biletomatow.push_back(uruchom_proces("./biletomat", biletomaty[i]));
+    }
 
     pid_t pid_kasy = uruchom_proces("./kasa", NULL);
 

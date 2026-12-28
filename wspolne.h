@@ -8,6 +8,8 @@ enum Semafor
 {
     SEM_BUDYNEK,
     SEM_SHM,
+    SEM_BILETOMAT_2,
+    SEM_BILETOMAT_3,
     ILE_SEMAFOROW
 };
 
@@ -22,14 +24,24 @@ enum Kategoria
 };
 
 //urzad
-struct StanUrzedu
+enum StanUrzedu
+{
+    STAN_PRZED_OTWARCIEM,
+    STAN_OTWARTY,
+    STAN_BRAK_BILETOW,
+    STAN_ZAMKNIETY,
+    STAN_EWAKUACJA
+};
+
+struct DaneUrzedu
 {
     int pojemnosc_budynku;
     int ilosc_wolnych_biletow[ILE_KATEGORII];
     int liczba_czekajacych_na_bilet;
     int liczba_aktywnych_biletomatow;
-    bool urzad_otwarty;
-    bool ewakuacja;
+    //bool urzad_otwarty;
+    //bool ewakuacja;
+    StanUrzedu stan;
 };
 
 struct KomunikatBilet
@@ -57,8 +69,8 @@ void usun_semafory(int sem_id);
 //pamiec dzielona
 int utworz_pamiec();
 int pobierz_pamiec();
-StanUrzedu* dolacz_pamiec(int shm_id);
-void odlacz_pamiec(StanUrzedu* stan);
+DaneUrzedu* dolacz_pamiec(int shm_id);
+void odlacz_pamiec(DaneUrzedu* dane);
 void usun_pamiec(int shm_id);
 
 //kolejki

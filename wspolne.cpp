@@ -160,7 +160,7 @@ key_t klucz_pamieci()
 
 int utworz_pamiec()
 {
-    int shm_id = shmget(klucz_pamieci(), sizeof(StanUrzedu), 0600 | IPC_CREAT);
+    int shm_id = shmget(klucz_pamieci(), sizeof(DaneUrzedu), 0600 | IPC_CREAT);
     if (shm_id == -1)
     {
         blad("shmget utworz");
@@ -170,7 +170,7 @@ int utworz_pamiec()
 
 int pobierz_pamiec()
 {
-    int shm_id = shmget(klucz_pamieci(), sizeof(StanUrzedu), 0600);
+    int shm_id = shmget(klucz_pamieci(), sizeof(DaneUrzedu), 0600);
     if (shm_id == -1)
     {
         blad("shmget pobierz");
@@ -178,19 +178,19 @@ int pobierz_pamiec()
     return shm_id;
 }
 
-StanUrzedu* dolacz_pamiec(int shm_id)
+DaneUrzedu* dolacz_pamiec(int shm_id)
 {
     void* adres = shmat(shm_id, NULL, 0);
     if (adres == (void*)(-1))
     {
         blad("shmat");
     }
-    return static_cast<StanUrzedu*>(adres);
+    return static_cast<DaneUrzedu*>(adres);
 }
 
-void odlacz_pamiec(StanUrzedu* stan)
+void odlacz_pamiec(DaneUrzedu* dane)
 {
-    if (shmdt(stan) == -1)
+    if (shmdt(dane) == -1)
     {
         blad("shmdt");
     }

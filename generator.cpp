@@ -8,7 +8,7 @@ int main()
 
     std::vector<pid_t> pidy_petentow;
 
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 20; i++)
     {
         pidy_petentow.push_back(uruchom_proces("./petent", NULL));
     }

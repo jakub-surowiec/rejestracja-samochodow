@@ -11,20 +11,20 @@ int main()
     int sem_id = pobierz_semafory();
     int shm_id = pobierz_pamiec();
     int msg_id = pobierz_kolejke();
-    StanUrzedu* stan = dolacz_pamiec(shm_id);
+    DaneUrzedu* dane = dolacz_pamiec(shm_id);
 
-    loguj("PETENT","Czekam przed urzedem");
-    semafor_p(sem_id,SEM_BUDYNEK);
+    loguj("PETENT", "Czekam przed urzedem");
+    semafor_p(sem_id, SEM_BUDYNEK);
 
-    semafor_p(sem_id,SEM_SHM);
-    bool mozna_wejsc = stan->urzad_otwarty && !stan->ewakuacja;
-    semafor_v(sem_id,SEM_SHM);
+    semafor_p(sem_id, SEM_SHM);
+    StanUrzedu stan_urzedu = dane->stan;
+    semafor_v(sem_id, SEM_SHM);
 
-    if(!mozna_wejsc)
+    if (stan_urzedu != STAN_OTWARTY)
     {
-        loguj("PETENT", "Urzad zamkniety lub ewakuacja - odchodze");
-        semafor_v(sem_id,SEM_BUDYNEK);
-        odlacz_pamiec(stan);
+        loguj("PETENT", "Urzad nie wpuszcza - odchodze");
+        semafor_v(sem_id, SEM_BUDYNEK);
+        odlacz_pamiec(dane);
         return 0;
     }
 
@@ -32,7 +32,7 @@ int main()
     Kategoria moja_kategoria = static_cast<Kategoria>(rand() % ILE_KATEGORII);
 
     KomunikatBilet kom;
-    kom.mtype = 1;//adresatem jest biletomat
+    kom.mtype = 1;
     kom.pid = getpid();
     kom.kategoria = moja_kategoria;
     kom.wydano_bilet = false;
@@ -40,6 +40,10 @@ int main()
     size_t rozmiar_danych = sizeof(KomunikatBilet) - sizeof(long);
 
     loguj("PETENT", "Prosze o bilet " + std::string(nazwa_kategorii(moja_kategoria)));
+
+    semafor_p(sem_id, SEM_SHM);
+    dane->liczba_czekajacych_na_bilet++;
+    semafor_v(sem_id, SEM_SHM);
 
     while (msgsnd(msg_id, &kom, rozmiar_danych, 0) == -1)
     {
@@ -66,9 +70,9 @@ int main()
     {
         loguj("PETENT", "Brak biletow " + std::string(nazwa_kategorii(moja_kategoria)) + " - wychodze");
     }
-    loguj("PETENT", "Wychodze z urzedu");
 
-    semafor_v(sem_id,SEM_BUDYNEK);
-    odlacz_pamiec(stan);
+    loguj("PETENT", "Wychodze z urzedu");
+    semafor_v(sem_id, SEM_BUDYNEK);
+    odlacz_pamiec(dane);
     return 0;
 }
