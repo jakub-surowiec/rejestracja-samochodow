@@ -10,6 +10,7 @@ enum Semafor
     SEM_SHM,
     SEM_BILETOMAT_2,
     SEM_BILETOMAT_3,
+    SEM_LOG,
     ILE_SEMAFOROW
 };
 
@@ -44,12 +45,30 @@ struct DaneUrzedu
     StanUrzedu stan;
 };
 
+//komunikaty
 struct KomunikatBilet
 {
     long mtype;//adresat
     int pid;//pid petenta
     Kategoria kategoria;
     bool wydano_bilet;//decyzja biletomatu
+};
+
+struct KomunikatUrzad
+{
+    long mtype;
+    int pid;
+    Kategoria kategoria;
+    bool wymaga_oplaty;
+    int kwota;
+};
+
+struct KomunikatKasa
+{
+    long mtype;
+    int pid;
+    int kwota;
+    bool oplacono;
 };
 
 const char* nazwa_kategorii(Kategoria kat);
@@ -74,9 +93,14 @@ void odlacz_pamiec(DaneUrzedu* dane);
 void usun_pamiec(int shm_id);
 
 //kolejki
-int utworz_kolejke();
-int pobierz_kolejke();
+int utworz_kolejke_biletomat();
+int pobierz_kolejke_biletomat();
 void usun_kolejke(int msg_id);
+
+int utworz_kolejke_urzednikow();
+int pobierz_kolejke_urzednikow();
+int utworz_kolejke_kasy();
+int pobierz_kolejke_kasy();
 
 //procesy
 pid_t uruchom_proces(const char* sciezka, const char* argument);

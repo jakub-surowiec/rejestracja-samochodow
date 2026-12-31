@@ -12,7 +12,9 @@
 #include <sys/msg.h>
 #include <sys/wait.h>
 #include <csignal>
-
+#include <cstdio>
+#include <ctime>
+#include <sys/time.h>
 
 const char* nazwa_kategorii(Kategoria kat)
 {
@@ -29,17 +31,83 @@ const char* nazwa_kategorii(Kategoria kat)
 
 #pragma region logging
 
+
 void blad(const char* nazwa)
 {
     perror(nazwa);
     exit(1);
 }
 
+const char* KOLOR_RESET     = "\033[0m";
+const char* KOLOR_FIOLET    = "\033[1;35m";
+const char* KOLOR_CYJAN     = "\033[36m";
+const char* KOLOR_ZIELONY   = "\033[32m";
+const char* KOLOR_ZOLTY     = "\033[33m";
+const char* KOLOR_NIEBIESKI = "\033[94m";
+
+const char* kolor_roli(const std::string& rola)
+{
+    if (rola.find("DYREKTOR") == 0)  return KOLOR_FIOLET;
+    if (rola.find("BILETOMAT") == 0) return KOLOR_CYJAN;
+    if (rola.find("URZEDNIK") == 0)  return KOLOR_ZIELONY;
+    if (rola.find("KASA") == 0)      return KOLOR_ZOLTY;
+    if (rola.find("PETENT") == 0)    return KOLOR_NIEBIESKI;
+    return KOLOR_RESET;
+}
+
+void semafor_log(int sem_id, short operacja)
+{
+    struct sembuf op;
+    op.sem_num = SEM_LOG;
+    op.sem_op = operacja;
+    op.sem_flg = SEM_UNDO;
+
+    while (semop(sem_id, &op, 1) == -1)
+    {
+        if (errno != EINTR)
+        {
+            return;
+        }
+    }
+}
+
 void loguj(std::string rola, std::string wiadomosc)
 {
-    std::string linia = "[" + rola + " PID=" + std::to_string(getpid()) + "] " + wiadomosc + "\n";
+    static int sem_log_id = -1;
+    if (sem_log_id == -1)
+    {
+        sem_log_id = pobierz_semafory();
+    }
 
-    if (write(STDOUT_FILENO, linia.c_str(), linia.size()) == -1)//zapis na standardowe wyjscie
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+
+    struct tm czas_lokalny;
+    localtime_r(&tv.tv_sec, &czas_lokalny);
+
+    char naglowek[64];
+    snprintf(
+        naglowek,
+        sizeof(naglowek),
+        "[%02d:%02d:%02d.%03d] [%-12s | PID=%6d] ",
+        czas_lokalny.tm_hour,
+        czas_lokalny.tm_min,
+        czas_lokalny.tm_sec,
+        static_cast<int>(tv.tv_usec / 1000),
+        rola.c_str(),
+        getpid()
+    );
+
+    std::string linia = std::string(naglowek) + wiadomosc + "\n";
+    std::string linia_term = linia;
+    if (isatty(STDOUT_FILENO))
+    {
+        linia_term = std::string(kolor_roli(rola)) + linia + KOLOR_RESET;
+    }
+
+    semafor_log(sem_log_id, -1);
+
+    if (write(STDOUT_FILENO, linia_term.c_str(), linia_term.size()) == -1)//zapis na standardowe wyjscie
     {
         blad("write stdout");
     }
@@ -49,7 +117,7 @@ void loguj(std::string rola, std::string wiadomosc)
     {
         blad("open raport.txt");
     }
-    
+
     if (write(plik, linia.c_str(), linia.size()) == -1)
     {
         blad("write raport.txt");
@@ -59,6 +127,8 @@ void loguj(std::string rola, std::string wiadomosc)
     {
         blad("close raport.txt");
     }
+
+    semafor_log(sem_log_id, 1);
 }
 
 #pragma endregion
@@ -208,9 +278,9 @@ void usun_pamiec(int shm_id)
 
 #pragma region kolejki komunikatow
 
-key_t klucz_kolejki()
+static key_t klucz_kolejki_id(char znak)
 {
-    key_t klucz = ftok(".", 'C');
+    key_t klucz = ftok(".", znak);
     if (klucz == -1)
     {
         blad("ftok kolejka");
@@ -218,9 +288,9 @@ key_t klucz_kolejki()
     return klucz;
 }
 
-int utworz_kolejke()
+int utworz_kolejke_biletomat()
 {
-    int msg_id = msgget(klucz_kolejki(), 0600 | IPC_CREAT);
+    int msg_id = msgget(klucz_kolejki_id('B'), 0600 | IPC_CREAT);
     if (msg_id == -1)
     {
         blad("msgget utworz");
@@ -228,9 +298,9 @@ int utworz_kolejke()
     return msg_id;
 }
 
-int pobierz_kolejke()
+int pobierz_kolejke_biletomat()
 {
-    int msg_id = msgget(klucz_kolejki(), 0600);
+    int msg_id = msgget(klucz_kolejki_id('B'), 0600);
     if (msg_id == -1)
     {
         blad("msgget pobierz");
@@ -244,6 +314,46 @@ void usun_kolejke(int msg_id)
     {
         blad("msgctl IPC_RMID");
     }
+}
+
+int utworz_kolejke_urzednikow()
+{
+    int id = msgget(klucz_kolejki_id('U'), 0600 | IPC_CREAT);
+    if (id == -1)
+    {
+        blad("msgget utworz urzednicy");
+    }
+    return id;
+}
+
+int pobierz_kolejke_urzednikow()
+{
+    int id = msgget(klucz_kolejki_id('U'), 0600);
+    if (id == -1)
+    {
+        blad("msgget pobierz urzednicy");
+    }
+    return id;
+}
+
+int utworz_kolejke_kasy()
+{
+    int id = msgget(klucz_kolejki_id('K'), 0600 | IPC_CREAT);
+    if (id == -1)
+    {
+        blad("msgget utworz kasa");
+    }
+    return id;
+}
+
+int pobierz_kolejke_kasy()
+{
+    int id = msgget(klucz_kolejki_id('K'), 0600);
+    if (id == -1)
+    {
+        blad("msgget pobierz kasa");
+    }
+    return id;
 }
 
 #pragma endregion

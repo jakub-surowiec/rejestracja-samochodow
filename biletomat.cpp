@@ -27,6 +27,7 @@ void sprawdz_otwarcie(int sem_id, DaneUrzedu* dane)
 
 int main(int argc, char* argv[])
 {
+    int ile_wydanych_biletow = 0;
     std::string numer = "1";
     int nr = 1;
     if (argc > 1)
@@ -39,7 +40,7 @@ int main(int argc, char* argv[])
     int sem_id = pobierz_semafory();
     int shm_id = pobierz_pamiec();
     DaneUrzedu* dane = dolacz_pamiec(shm_id);
-    int msg_id = pobierz_kolejke();
+    int msg_biletomaty = pobierz_kolejke_biletomat();
 
     if (nr == 2)
     {
@@ -91,7 +92,7 @@ int main(int argc, char* argv[])
             }
         }
 
-        if (msgrcv(msg_id, &kom, rozmiar_danych, 1, 0) == -1)//czekanie na komunikaty
+        if (msgrcv(msg_biletomaty, &kom, rozmiar_danych, 1, 0) == -1)//czekanie na komunikaty
         {
             if (errno == EINTR)
             {
@@ -139,6 +140,7 @@ int main(int argc, char* argv[])
         if (kom.wydano_bilet)
         {
             loguj("BILETOMAT " + numer, "Wydano bilet " + std::string(nazwa_kategorii(kom.kategoria)) + " dla PID=" + std::to_string(kom.pid));
+            ile_wydanych_biletow++;
         }
         else
         {
@@ -146,8 +148,8 @@ int main(int argc, char* argv[])
         }
 
         kom.mtype = kom.pid;
-        sleep(1 + rand() % 2);
-        while (msgsnd(msg_id, &kom, rozmiar_danych, 0) == -1)//odsylanie odpowiedzi
+        usleep(1 + rand() % 2);
+        while (msgsnd(msg_biletomaty, &kom, rozmiar_danych, 0) == -1)//odsylanie odpowiedzi
         {
             if (errno != EINTR)
             {

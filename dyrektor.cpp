@@ -10,7 +10,10 @@
 
 int sem_id = -1;
 int shm_id = -1;
-int msg_id = -1;
+
+int msg_biletomaty = -1;
+int msg_urzednicy = -1;
+int msg_kasa = -1;
 DaneUrzedu* dane = NULL;
 
 void posprzataj()
@@ -30,10 +33,22 @@ void posprzataj()
         usun_semafory(sem_id);
         sem_id = -1;
     }
-    if (msg_id != -1)
+
+    //kolejki
+    if (msg_biletomaty != -1)
     {
-        usun_kolejke(msg_id);
-        msg_id = -1;
+        usun_kolejke(msg_biletomaty);
+        msg_biletomaty = -1;
+    }
+    if (msg_urzednicy != -1)
+    {
+        usun_kolejke(msg_urzednicy);
+        msg_urzednicy = -1;
+    }
+    if (msg_kasa != -1)
+    {
+        usun_kolejke(msg_kasa);
+        msg_kasa = -1;
     }
 }
 
@@ -54,7 +69,8 @@ void inicjalizacja(int pojemnosc_budynku)
     ustaw_semafor(sem_id, SEM_BILETOMAT_2, 0);
     ustaw_semafor(sem_id, SEM_BILETOMAT_3, 0);
 
-
+    ustaw_semafor(sem_id, SEM_LOG, 1);
+    
     //pamiec dzielona
     shm_id = utworz_pamiec();
     dane = dolacz_pamiec(shm_id);
@@ -73,8 +89,9 @@ void inicjalizacja(int pojemnosc_budynku)
     dane->stan = STAN_OTWARTY;
 
     //kolejki
-    msg_id = utworz_kolejke();
-
+    msg_biletomaty = utworz_kolejke_biletomat();
+    msg_urzednicy = utworz_kolejke_urzednikow();
+    msg_kasa = utworz_kolejke_kasy();
     //sygnaly
     if (signal(SIGINT, obsluga_sygnalu) == SIG_ERR)
     {
@@ -119,12 +136,11 @@ int main()
 
     czekaj_na_proces(pid_generator);
 
-    czekaj_na_proces(pid_kasy);
+    zamknij_proces(pid_kasy);
     for (pid_t pid : pidy_urzednikow)
     {
-        czekaj_na_proces(pid);
+        zamknij_proces(pid);
     }
-
     for (pid_t pid : pidy_biletomatow)
     {
         zamknij_proces(pid);
