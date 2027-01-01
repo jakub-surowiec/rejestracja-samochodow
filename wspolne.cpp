@@ -316,9 +316,10 @@ void usun_kolejke(int msg_id)
     }
 }
 
-int utworz_kolejke_urzednikow()
+int utworz_kolejke_urzednikow(Kategoria kat)
 {
-    int id = msgget(klucz_kolejki_id('U'), 0600 | IPC_CREAT);
+    char znak = '1' + static_cast<int>(kat);
+    int id = msgget(klucz_kolejki_id(znak), 0600 | IPC_CREAT);
     if (id == -1)
     {
         blad("msgget utworz urzednicy");
@@ -326,9 +327,10 @@ int utworz_kolejke_urzednikow()
     return id;
 }
 
-int pobierz_kolejke_urzednikow()
+int pobierz_kolejke_urzednikow(Kategoria kat)
 {
-    int id = msgget(klucz_kolejki_id('U'), 0600);
+    char znak = '1' + static_cast<int>(kat);
+    int id = msgget(klucz_kolejki_id(znak), 0600);
     if (id == -1)
     {
         blad("msgget pobierz urzednicy");

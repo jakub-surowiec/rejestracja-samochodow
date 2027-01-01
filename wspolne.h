@@ -54,12 +54,18 @@ struct KomunikatBilet
     bool wydano_bilet;//decyzja biletomatu
 };
 
+enum PriorytetUrzad
+{
+    PRIO_POWROT_Z_KASY = 1,
+    PRIO_VIP = 2,
+    PRIO_ZWYKLY = 3
+};
+
 struct KomunikatUrzad
 {
     long mtype;
     int pid;
-    Kategoria kategoria;
-    bool wymaga_oplaty;
+    bool bez_rejestracji;
     int kwota;
 };
 
@@ -97,8 +103,8 @@ int utworz_kolejke_biletomat();
 int pobierz_kolejke_biletomat();
 void usun_kolejke(int msg_id);
 
-int utworz_kolejke_urzednikow();
-int pobierz_kolejke_urzednikow();
+int utworz_kolejke_urzednikow(Kategoria kat);
+int pobierz_kolejke_urzednikow(Kategoria kat);
 int utworz_kolejke_kasy();
 int pobierz_kolejke_kasy();
 

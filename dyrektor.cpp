@@ -12,7 +12,7 @@ int sem_id = -1;
 int shm_id = -1;
 
 int msg_biletomaty = -1;
-int msg_urzednicy = -1;
+int msg_urzednicy[ILE_KATEGORII] = {-1, -1, -1, -1, -1};
 int msg_kasa = -1;
 DaneUrzedu* dane = NULL;
 
@@ -40,10 +40,13 @@ void posprzataj()
         usun_kolejke(msg_biletomaty);
         msg_biletomaty = -1;
     }
-    if (msg_urzednicy != -1)
+    for (int i = 0; i < ILE_KATEGORII; i++)
     {
-        usun_kolejke(msg_urzednicy);
-        msg_urzednicy = -1;
+        if (msg_urzednicy[i] != -1)
+        {
+            usun_kolejke(msg_urzednicy[i]);
+            msg_urzednicy[i] = -1;
+        }
     }
     if (msg_kasa != -1)
     {
@@ -90,7 +93,10 @@ void inicjalizacja(int pojemnosc_budynku)
 
     //kolejki
     msg_biletomaty = utworz_kolejke_biletomat();
-    msg_urzednicy = utworz_kolejke_urzednikow();
+    for (int i = 0; i < ILE_KATEGORII; i++)
+    {
+        msg_urzednicy[i] = utworz_kolejke_urzednikow(static_cast<Kategoria>(i));
+    }
     msg_kasa = utworz_kolejke_kasy();
     //sygnaly
     if (signal(SIGINT, obsluga_sygnalu) == SIG_ERR)
