@@ -15,14 +15,126 @@ Kategoria losuj_kategorie()
     return KAT_TCR;
 }
 
+bool pobierz_bilet(int sem_id, int msg_biletomaty, DaneUrzedu* dane, Kategoria kat)
+{
+    KomunikatBilet kom;
+    kom.mtype = 1;
+    kom.pid = getpid();
+    kom.kategoria = kat;
+    kom.wydano_bilet = false;
+
+    size_t rozmiar_danych = sizeof(KomunikatBilet) - sizeof(long);
+
+    loguj("PETENT", "Prosze o bilet " + std::string(nazwa_kategorii(kat)));
+
+    semafor_p(sem_id, SEM_SHM);
+    dane->liczba_czekajacych_na_bilet++;
+    semafor_v(sem_id, SEM_SHM);
+
+    while (msgsnd(msg_biletomaty, &kom, rozmiar_danych, 0) == -1)//wyslanie prosby o bilet
+    {
+        if (errno != EINTR) blad("msgsnd petent");
+    }
+
+    while (msgrcv(msg_biletomaty, &kom, rozmiar_danych, getpid(), 0) == -1)//czekanie na odpowiedz
+    {
+        if (errno != EINTR) blad("msgrcv petent");
+    }
+
+    return kom.wydano_bilet;
+}
+
+void wyslij_i_odbierz_komunikat_urzad(int msg_urzednik, KomunikatUrzad& kom)
+{
+    size_t rozmiar = sizeof(KomunikatUrzad) - sizeof(long);
+
+    while (msgsnd(msg_urzednik, &kom, rozmiar, 0) == -1)
+    {
+        if (errno != EINTR) blad("msgsnd petent urzad");
+    }
+
+    while (msgrcv(msg_urzednik, &kom, rozmiar, getpid(), 0) == -1)
+    {
+        if (errno != EINTR) blad("msgrcv petent urzad");
+    }
+}
+
+void zaplac_w_kasie(int msg_kasa, int kwota)
+{
+    KomunikatKasa kom;
+    kom.mtype = 1;
+    kom.pid = getpid();
+    kom.kwota = kwota;
+    kom.oplacono = false;
+
+    size_t rozmiar = sizeof(KomunikatKasa) - sizeof(long);
+
+    loguj("PETENT", "Ide do kasy zaplacic " + std::to_string(kwota) + " zl");
+    while (msgsnd(msg_kasa, &kom, rozmiar, 0) == -1)
+    {
+        if (errno != EINTR) blad("msgsnd petent kasa");
+    }
+
+    while (msgrcv(msg_kasa, &kom, rozmiar, getpid(), 0) == -1)
+    {
+        if (errno != EINTR) blad("msgrcv petent kasa");
+    }
+
+    loguj("PETENT", "Oplacilem w kasie - wracam do urzednika bez kolejki");
+}
+
+void zalatw_sprawe(Kategoria aktualna_kategoria, bool czy_vip, bool bez_rejestracji, int msg_kasa)
+{
+    while (true)
+    {
+        int msg_urzednik = pobierz_kolejke_urzednikow(aktualna_kategoria);
+
+        KomunikatUrzad kom;
+        kom.mtype = czy_vip ? PRIO_VIP : PRIO_ZWYKLY;
+        kom.pid = getpid();
+        kom.bez_rejestracji = bez_rejestracji;
+        kom.kwota = 0;
+        kom.skierowanie = -1;
+
+        std::string dopisek = czy_vip ? " (VIP - bez kolejki)" : "";
+        loguj("PETENT", "Ide do urzednika " + std::string(nazwa_kategorii(aktualna_kategoria)) + dopisek);
+        wyslij_i_odbierz_komunikat_urzad(msg_urzednik, kom);
+
+        if (bez_rejestracji)
+        {
+            loguj("PETENT", "Pojazd nie podlega rejestracji - odchodze");
+            return;
+        }
+
+        if (kom.skierowanie != -1)
+        {
+            aktualna_kategoria = static_cast<Kategoria>(kom.skierowanie);
+            loguj("PETENT", "Dostalem skierowanie z M do " + std::string(nazwa_kategorii(aktualna_kategoria)));
+            continue;
+        }
+
+        if (kom.kwota > 0)
+        {
+            zaplac_w_kasie(msg_kasa, kom.kwota);
+
+            kom.mtype = PRIO_POWROT_Z_KASY;
+            kom.kwota = 0;
+            kom.skierowanie = -1;
+            wyslij_i_odbierz_komunikat_urzad(msg_urzednik, kom);
+
+            loguj("PETENT", "Zakonczylem rejestracje po oplacie");
+        }
+
+        return;
+    }
+}
+
 int main()
 {
     srand(time(NULL) + getpid());
     int sem_id = pobierz_semafory();
     int shm_id = pobierz_pamiec();
-    
     int msg_biletomaty = pobierz_kolejke_biletomat();
-    //int msg_urzednicy = pobierz_kolejke_urzednikow();
     int msg_kasa = pobierz_kolejke_kasy();
 
     DaneUrzedu* dane = dolacz_pamiec(shm_id);
@@ -47,123 +159,10 @@ int main()
     bool czy_vip = (rand() % 10 == 0);
     bool bez_rejestracji = (rand() % 10 == 0);
 
-    KomunikatBilet kom;
-    kom.mtype = 1;
-    kom.pid = getpid();
-    kom.kategoria = moja_kategoria;
-    kom.wydano_bilet = false;
-
-    size_t rozmiar_danych = sizeof(KomunikatBilet) - sizeof(long);
-
-    loguj("PETENT", "Prosze o bilet " + std::string(nazwa_kategorii(moja_kategoria)));
-
-    semafor_p(sem_id, SEM_SHM);
-    dane->liczba_czekajacych_na_bilet++;
-    semafor_v(sem_id, SEM_SHM);
-
-    while (msgsnd(msg_biletomaty, &kom, rozmiar_danych, 0) == -1)//wyslanie prosby o bilet
-    {
-        if (errno != EINTR)
-        {
-            blad("msgsnd petent");
-        }
-    }
-
-    while (msgrcv(msg_biletomaty, &kom, rozmiar_danych, getpid(), 0) == -1)//czekanie na odpowiedz
-    {
-        if (errno != EINTR)
-        {
-            blad("msgrcv petent");
-        }
-    }
-
-    if (kom.wydano_bilet)
+    if (pobierz_bilet(sem_id, msg_biletomaty, dane, moja_kategoria))
     {
         loguj("PETENT", "Dostalem bilet " + std::string(nazwa_kategorii(moja_kategoria)));
-
-        int msg_urzednik = pobierz_kolejke_urzednikow(moja_kategoria);
-
-        KomunikatUrzad kom_urzad;
-        kom_urzad.mtype = czy_vip ? PRIO_VIP : PRIO_ZWYKLY;
-        kom_urzad.pid = getpid();
-        kom_urzad.bez_rejestracji = bez_rejestracji;
-        kom_urzad.kwota = 0;
-
-        size_t rozmiar_urzad = sizeof(KomunikatUrzad) - sizeof(long);
-
-        std::string dopisek = czy_vip ? " (VIP - bez kolejki)" : "";
-        loguj("PETENT", "Ide do urzednika " + std::string(nazwa_kategorii(moja_kategoria)) + dopisek);
-
-        while (msgsnd(msg_urzednik, &kom_urzad, rozmiar_urzad, 0) == -1)
-        {
-            if (errno != EINTR)
-            {
-                blad("msgsnd petent urzad");
-            }
-        }
-
-        while (msgrcv(msg_urzednik, &kom_urzad, rozmiar_urzad, getpid(), 0) == -1)
-        {
-            if (errno != EINTR)
-            {
-                blad("msgrcv petent urzad");
-            }
-        }
-
-        if (bez_rejestracji)
-        {
-            loguj("PETENT", "Pojazd nie podlega rejestracji - odchodze");
-        }
-        else if (kom_urzad.kwota > 0)
-        {
-            KomunikatKasa kom_kasa;
-            kom_kasa.mtype = 1;
-            kom_kasa.pid = getpid();
-            kom_kasa.kwota = kom_urzad.kwota;
-            kom_kasa.oplacono = false;
-
-            size_t rozmiar_kasa = sizeof(KomunikatKasa) - sizeof(long);
-
-            loguj("PETENT", "Ide do kasy zaplacic " + std::to_string(kom_kasa.kwota) + " zl");
-            while (msgsnd(msg_kasa, &kom_kasa, rozmiar_kasa, 0) == -1)
-            {
-                if (errno != EINTR)
-                {
-                    blad("msgsnd petent kasa");
-                }
-            }
-
-            while (msgrcv(msg_kasa, &kom_kasa, rozmiar_kasa, getpid(), 0) == -1)
-            {
-                if (errno != EINTR)
-                {
-                    blad("msgrcv petent kasa");
-                }
-            }
-
-            loguj("PETENT", "Oplacilem w kasie - wracam do urzednika bez kolejki");
-
-            kom_urzad.mtype = PRIO_POWROT_Z_KASY;
-            kom_urzad.kwota = 0;
-
-            while (msgsnd(msg_urzednik, &kom_urzad, rozmiar_urzad, 0) == -1)
-            {
-                if (errno != EINTR)
-                {
-                    blad("msgsnd petent powrot z kasy");
-                }
-            }
-
-            while (msgrcv(msg_urzednik, &kom_urzad, rozmiar_urzad, getpid(), 0) == -1)
-            {
-                if (errno != EINTR)
-                {
-                    blad("msgrcv petent powrot z kasy");
-                }
-            }
-
-            loguj("PETENT", "Zakonczylem rejestracje po oplacie");
-        }
+        zalatw_sprawe(moja_kategoria, czy_vip, bez_rejestracji, msg_kasa);
     }
     else
     {

@@ -131,6 +131,39 @@ void loguj(std::string rola, std::string wiadomosc)
     semafor_log(sem_log_id, 1);
 }
 
+void dopisz_do_raportu_dziennego(int pid_petenta, const std::string& cel, const std::string& wystawil)
+{
+    static int sem_log_id = -1;
+    if (sem_log_id == -1)
+    {
+        sem_log_id = pobierz_semafory();
+    }
+
+    std::string linia = std::to_string(pid_petenta)
+        + " - skierowanie do " + cel
+        + " - wystawil " + wystawil + "\n";
+
+    semafor_log(sem_log_id, -1);
+
+    int plik = open("raport_dzienny.txt", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (plik == -1)
+    {
+        blad("open raport_dzienny.txt");
+    }
+
+    if (write(plik, linia.c_str(), linia.size()) == -1)
+    {
+        blad("write raport_dzienny.txt");
+    }
+
+    if (close(plik) == -1)
+    {
+        blad("close raport_dzienny.txt");
+    }
+
+    semafor_log(sem_log_id, 1);
+}
+
 #pragma endregion
 
 #pragma region semafory

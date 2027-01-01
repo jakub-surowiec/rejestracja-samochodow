@@ -67,6 +67,7 @@ struct KomunikatUrzad
     int pid;
     bool bez_rejestracji;
     int kwota;
+    int skierowanie;
 };
 
 struct KomunikatKasa
@@ -82,6 +83,7 @@ const char* nazwa_kategorii(Kategoria kat);
 //logging
 void blad(const char* nazwa);
 void loguj(std::string rola, std::string wiadomosc);
+void dopisz_do_raportu_dziennego(int pid_petenta, const std::string& cel, const std::string& wystawil);
 
 //semafory
 int utworz_semafory();
